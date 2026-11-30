@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FinTrack – Loan Manager</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#1a2233;--mu:#6b7488;--pr:#2563eb;--ok:#16a34a;--wa:#d97706;--er:#dc2626;--bd:#e3e7ef;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1422;--card:#181f33;--tx:#e8ecf5;--mu:#8f9ab3;--bd:#27304a}}
+:root[data-theme="dark"]{--bg:#0f1422;--card:#181f33;--tx:#e8ecf5;--mu:#8f9ab3;--bd:#27304a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{max-width:480px;margin:0 auto;min-height:100vh;padding:14px 14px 90px}
+h1{font-size:20px;margin:6px 0 2px}h2{font-size:16px;margin:16px 0 8px}.mu{color:var(--mu);font-size:13px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+input,select{width:100%;padding:11px;margin:5px 0;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:15px}
+button{border:0;border-radius:10px;padding:11px 14px;font-size:14px;font-weight:600;background:var(--pr);color:#fff;cursor:pointer}
+button.g{background:var(--ok)}button.r{background:var(--er)}button.w{background:var(--wa)}button.l{background:var(--bd);color:var(--tx)}button.b{width:100%;margin-top:6px}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;font-weight:700;background:var(--bd)}
+.tag.ok{background:#16a34a22;color:var(--ok)}.tag.wa{background:#d9770622;color:var(--wa)}.tag.er{background:#dc262622;color:var(--er)}.tag.pr{background:#2563eb22;color:var(--pr)}
+.alert{background:#d9770620;border:1px solid var(--wa);border-radius:12px;padding:10px;margin:8px 0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stats .card{margin:0}.stats b{font-size:18px;display:block}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--bd);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px)}
+nav div{display:flex;width:100%;max-width:480px}nav button{flex:1;background:none;color:var(--mu);border-radius:0;padding:13px 4px;font-size:12px}nav button.on{color:var(--pr);box-shadow:inset 0 2px 0 var(--pr)}
+.bar{height:6px;border-radius:9px;background:var(--bd);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--ok)}
+#modal{display:none}.mb{position:fixed;inset:0;background:#0008;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px}.mc{background:var(--card);border-radius:16px;padding:18px;max-width:340px;width:100%}.hero{text-align:center;padding:18px 0 6px}.hero .lg{font-size:46px}.tabs{display:flex;background:var(--bd);border-radius:12px;padding:4px;margin:12px 0}.tabs button{flex:1;background:none;color:var(--mu)}.tabs button.on{background:var(--card);color:var(--pr);box-shadow:0 1px 4px #0002}.adm{margin-top:22px;text-align:center;border-top:1px solid var(--bd);padding-top:14px}#toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;z-index:9;max-width:90%;display:none}
+</style></head><body><div id="app"></div><div id="modal"></div><div id="toast"></div>
+<script>
+const K='fintrack_v1';let mem=null;
+function load(){try{const s=localStorage.getItem(K);if(s)return JSON.parse(s)}catch(e){}return mem||{users:[],loans:[],upi:'yourcompany@upi',admin:{id:'admin',pass:'admin123'}}}
+let db=load();function save(){mem=db;try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}}
+let S={role:null,phone:null,tab:'home',mode:'client',step:0,tmp:{}};
+const $=s=>document.querySelector(s),money=n=>'₹'+Number(n).toLocaleString('en-IN');
+const today=()=>new Date().toISOString().slice(0,10);
+const dd=d=>Math.ceil((new Date(d)-new Date(today()))/864e5);
+const fmt=d=>new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',4500)}
+const val=id=>($('#'+id)||{}).value||'';
+const uname=p=>(db.users.find(u=>u.phone===p)||{}).name||p;
+function due3(){const a=[];db.loans.filter(l=>l.status==='active').forEach(l=>l.sched.forEach(s=>{if(s.st==='due'&&dd(s.due)<=3)a.push({l,s,d:dd(s.due)})}));return a.sort((x,y)=>x.d-y.d)}
+function dl(d){return d<0?`<span class="tag er">${-d}d overdue</span>`:d===0?'<span class="tag er">Due today</span>':`<span class="tag wa">in ${d}d</span>`}
+
+/* ---------- AUTH ---------- */
+function auth(){
+ const m=S.mode;let h=`<div class="hero"><div class="lg">💰</div><h1>FinTrack</h1><p class="mu">Loan & EMI management</p></div>`;
+ if(m!=='admin')h+=`<div class="tabs"><button class="${m==='client'?'on':''}" onclick="S.mode='client';S.step=0;R()">🔑 Sign In</button><button class="${m==='signup'?'on':''}" onclick="S.mode='signup';S.step=0;R()">📝 Sign Up</button></div>`;
+ else h+=`<h2>🔐 Admin Sign In</h2>`;
+ h+=`<div class="card">`;
+ if(m==='admin')h+=`<input id="ai" placeholder="Admin ID" value="admin"><input id="ap" type="password" placeholder="Password"><button class="b" onclick="adminLogin()">Sign In as Admin</button><p class="mu">Demo: admin / admin123</p>`;
+ else if(m==='client')h+=`<input id="cp" type="tel" placeholder="Sign-in ID (phone number)"><input id="cw" type="password" placeholder="Password"><button class="b" onclick="clientLogin()">Sign In</button>`;
+ else if(S.step===0)h+=`<input id="sn" placeholder="Full name"><input id="sp" type="tel" maxlength="10" placeholder="10-digit phone number"><button class="b" onclick="sendOtp()">Send OTP</button>`;
+ else if(S.step===1)h+=`<p class="mu">OTP sent to ${S.tmp.phone}</p><input id="so" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit OTP"><button class="b" onclick="chkOtp()">Verify OTP</button>`;
+ else h+=`<p class="mu">Phone verified ✔ Login ID: <b>${S.tmp.phone}</b></p><input id="s1" type="password" placeholder="Create password (min 4)"><input id="s2" type="password" placeholder="Confirm password"><button class="b" onclick="mkAcc()">Complete Sign Up</button>`;
+ h+='</div>';h+=m==='admin'?`<div class="adm"><button class="l b" onclick="S.mode='client';R()">← Back to Sign In</button></div>`:`<div class="adm"><button class="l b" onclick="S.mode='admin';R()">🔐 Admin Sign In</button></div>`;return h}
+function adminLogin(){if(val('ai')===db.admin.id&&val('ap')===db.admin.pass){S={role:'admin',tab:'home',mode:'admin',step:0,tmp:{}};R()}else toast('Wrong admin ID or password')}
+function clientLogin(){const u=db.users.find(u=>u.phone===val('cp')&&u.pass===val('cw'));if(!u)return toast('Invalid phone or password');S={role:'client',phone:u.phone,tab:'home',mode:'client',step:0,tmp:{}};R()}
+function sendOtp(){const n=val('sn').trim(),p=val('sp').trim();if(!n||!/^\d{10}$/.test(p))return toast('Enter name and valid 10-digit phone');if(db.users.some(u=>u.phone===p))return toast('Phone already registered');const o=String(Math.floor(100000+Math.random()*900000));S.tmp={name:n,phone:p,otp:o};S.step=1;R();toast('Demo OTP (SMS gateway not connected): '+o)}
+function chkOtp(){if(val('so')===S.tmp.otp){S.step=2;R()}else toast('Incorrect OTP')}
+function mkAcc(){const a=val('s1');if(a.length<4||a!==val('s2'))return toast('Passwords must match (min 4 chars)');db.users.push({name:S.tmp.name,phone:S.tmp.phone,pass:a,kyc:'pending',on:today()});save();S.mode='client';S.step=0;R();toast('Sign up complete. Sign in with your phone number.')}
+function logout(){S={role:null,mode:'client',step:0,tmp:{}};R()}
+function ask(t,yes){const m=$('#modal');m.innerHTML=`<div class="mb"><div class="mc"><p>${t}</p><div class="row"><button class="l" style="flex:1" id="mn">No</button><button style="flex:1" id="my">Yes</button></div></div></div>`;m.style.display='block';$('#mn').onclick=()=>m.style.display='none';$('#my').onclick=()=>{m.style.display='none';yes()}}
+
+/* ---------- ADMIN ---------- */
+function admin(){
+ const t=S.tab,act=db.loans.filter(l=>l.status==='active'),al=due3();let h=`<div class="row"><h1>Admin</h1><button class="l" onclick="logout()">Logout</button></div>`;
+ if(t==='home'){
+  const paid=db.loans.reduce((a,l)=>a+l.sched.filter(s=>s.st==='paid').reduce((x,s)=>x+s.amt,0),0),out=act.reduce((a,l)=>a+l.sched.filter(s=>s.st!=='paid').reduce((x,s)=>x+s.amt,0),0),pc=db.loans.flatMap(l=>l.sched).filter(s=>s.st==='pending').length;
+  h+=`<div class="stats"><div class="card"><span class="mu">Collected</span><b>${money(paid)}</b></div><div class="card"><span class="mu">Outstanding</span><b>${money(out)}</b></div><div class="card"><span class="mu">Active loans</span><b>${act.length}</b></div><div class="card"><span class="mu">Cash approvals</span><b>${pc}</b></div></div>`;
+  h+=`<h2>🔔 Due within 3 days</h2>`+(al.length?al.map(x=>`<div class="alert"><div class="row"><b>${uname(x.l.phone)}</b>${dl(x.d)}</div><span class="mu">EMI ${x.s.n}/${x.l.months} · ${money(x.s.amt)} · ${fmt(x.s.due)} · 📞 ${x.l.phone}</span></div>`).join(''):'<p class="mu">No upcoming dues 🎉</p>');
+  h+=`<h2>Company UPI ID</h2><div class="card"><input id="up" value="${db.upi}"><button class="b" onclick="db.upi=val('up').trim();save();toast('UPI ID saved')">Save</button></div>`}
+ if(t==='clients'){h+=`<h2>Clients & verification</h2>`+(db.users.length?db.users.map(u=>`<div class="card"><div class="row"><div><b>${u.name}</b><br><span class="mu">📞 ${u.phone} · joined ${fmt(u.on)}</span></div><span class="tag ${u.kyc==='verified'?'ok':u.kyc==='rejected'?'er':'wa'}">${u.kyc}</span></div>${u.kyc==='pending'?`<div class="row" style="margin-top:8px"><button class="g" style="flex:1" onclick="kyc('${u.phone}','verified')">Verify client</button><button class="r" style="flex:1" onclick="kyc('${u.phone}','rejected')">Reject</button></div>`:''}</div>`).join(''):'<p class="mu">No clients yet.</p>')}
+ if(t==='loans'){const rq=db.loans.filter(l=>l.status==='requested');
+  h+=`<h2>Loan requests</h2>`+(rq.length?rq.map(l=>`<div class="card"><b>${uname(l.phone)}</b> requested <b>${money(l.amount)}</b><br><span class="mu">${l.purpose||''}</span><input id="m${l.id}" type="number" placeholder="Number of months"><input id="e${l.id}" type="number" placeholder="EMI amount per month (₹)"><input id="d${l.id}" type="date" value="${today()}"><span class="mu">First EMI date (repeats same day each month)</span><button class="b g" onclick="approve('${l.id}')">Approve & set EMI</button><button class="b r" onclick="rej('${l.id}')">Reject</button></div>`).join(''):'<p class="mu">No pending requests.</p>');
+  h+=`<h2>Active loans</h2>`+(act.length?act.map(l=>{const p=l.sched.filter(s=>s.st==='paid').length;return`<div class="card"><div class="row"><b>${uname(l.phone)}</b><span class="mu">${money(l.amount)}</span></div><span class="mu">EMI ${money(l.emi)} × ${l.months} · ${p}/${l.months} paid</span><div class="bar"><i style="width:${p/l.months*100}%"></i></div></div>`}).join(''):'<p class="mu">None.</p>')}
+ if(t==='pay'){const all=db.loans.flatMap(l=>l.sched.filter(s=>s.st!=='due').map(s=>({l,s}))),pn=all.filter(x=>x.s.st==='pending'),hi=all.filter(x=>x.s.st==='paid').sort((a,b)=>b.s.at>a.s.at?1:-1),c=m=>hi.filter(x=>x.s.method===m).reduce((a,x)=>a+x.s.amt,0);
+  h+=`<div class="stats"><div class="card"><span class="mu">UPI received</span><b>${money(c('UPI'))}</b></div><div class="card"><span class="mu">Cash received</span><b>${money(c('Cash'))}</b></div></div><h2>💵 Physical payment approval</h2>`+(pn.length?pn.map(x=>`<div class="card"><b>${uname(x.l.phone)}</b> · EMI ${x.s.n} · ${money(x.s.amt)}<br><span class="mu">Client says cash handed over</span><div class="row" style="margin-top:8px"><button class="g" style="flex:1" onclick="cashOk('${x.l.id}',${x.s.n},1)">✔ Approve</button><button class="r" style="flex:1" onclick="cashOk('${x.l.id}',${x.s.n},0)">Reject</button></div></div>`).join(''):'<p class="mu">No pending cash approvals.</p>');
+  h+=`<h2>Payment history</h2>`+(hi.length?hi.map(x=>`<div class="card row"><div><b>${uname(x.l.phone)}</b><br><span class="mu">EMI ${x.s.n} · ${fmt(x.s.at)}</span></div><div style="text-align:right"><b>${money(x.s.amt)}</b><br><span class="tag ${x.s.method==='UPI'?'pr':'ok'}">${x.s.method}</span></div></div>`).join(''):'<p class="mu">No payments yet.</p>')}
+ return h+`<nav><div>${[['home','🏠 Home'],['clients','👥 Clients'],['loans','📄 Loans'],['pay','💳 Payments']].map(([k,v])=>`<button class="${t===k?'on':''}" onclick="S.tab='${k}';R()">${v}</button>`).join('')}</div></nav>`}
+function kyc(p,v){db.users.find(u=>u.phone===p).kyc=v;save();R()}
+function approve(id){const l=db.loans.find(x=>x.id===id),m=+val('m'+id),e=+val('e'+id),d=val('d'+id);if(!m||!e||!d)return toast('Fill months, EMI and date');
+ if(!(db.users.find(u=>u.phone===l.phone)||{}).kyc==='verified'&&false){}
+ const b=new Date(d);l.months=m;l.emi=e;l.status='active';l.sched=Array.from({length:m},(_,i)=>{const x=new Date(b.getFullYear(),b.getMonth()+i,b.getDate());return{n:i+1,due:x.toISOString().slice(0,10),amt:e,st:'due'}});save();R();toast('Loan activated')}
+function rej(id){db.loans.find(x=>x.id===id).status='rejected';save();R()}
+function cashOk(id,n,ok){const s=db.loans.find(l=>l.id===id).sched.find(x=>x.n===n);if(ok){s.st='paid';s.at=today()}else{s.st='due';delete s.method}save();R()}
+
+/* ---------- CLIENT ---------- */
+function client(){
+ const u=db.users.find(x=>x.phone===S.phone),mine=db.loans.filter(l=>l.phone===S.phone),t=S.tab;
+ let h=`<div class="row"><div><h1>Hi, ${u.name}</h1><span class="tag ${u.kyc==='verified'?'ok':u.kyc==='rejected'?'er':'wa'}">${u.kyc==='verified'?'Verified':u.kyc==='rejected'?'Rejected':'Verification pending'}</span></div><button class="l" onclick="logout()">Logout</button></div>`;
+ if(t==='home'){
+  const al=mine.filter(l=>l.status==='active').flatMap(l=>l.sched.filter(s=>s.st==='due'&&dd(s.due)<=3).map(s=>({l,s,d:dd(s.due)})));
+  al.forEach(x=>h+=`<div class="alert">🔔 EMI ${x.s.n} of ${money(x.s.amt)} due ${x.d<0?'(overdue)':x.d===0?'today':'in '+x.d+' days'} – ${fmt(x.s.due)}</div>`);
+  h+=`<h2>Apply for a loan</h2><div class="card">`+(u.kyc==='verified'?`<input id="la" type="number" placeholder="Loan amount (₹)"><input id="lp" placeholder="Purpose (optional)"><button class="b" onclick="applyLoan()">Apply</button>`:'<p class="mu">You can apply once the admin verifies your account.</p>')+`</div><h2>Applications</h2>`+(mine.length?mine.map(l=>`<div class="card row"><span>${money(l.amount)}</span><span class="tag ${l.status==='active'?'ok':l.status==='rejected'?'er':'wa'}">${l.status}</span></div>`).join(''):'<p class="mu">No applications yet.</p>')}
+ if(t==='loan'){const a=mine.filter(l=>l.status==='active');h+=`<h2>My loans</h2>`+(a.length?a.map(l=>{const nx=l.sched.find(s=>s.st!=='paid'&&s.st!=='pending')||null,pd=l.sched.some(s=>s.st==='pending');return`<div class="card"><div class="row"><b>${money(l.amount)}</b><span class="mu">${l.sched.filter(s=>s.st==='paid').length}/${l.months} EMIs paid</span></div>`+(pd?'<div class="alert">⏳ Cash payment awaiting admin approval</div>':'')+(nx?`<p>Next EMI <b>${money(nx.amt)}</b> · ${fmt(nx.due)} ${dl(dd(nx.due))}</p><button class="b" onclick="payUpi('${l.id}',${nx.n})">📲 Pay via UPI app</button><button class="b w" onclick="payCash('${l.id}',${nx.n})">💵 Pay by cash</button>`:'<p class="tag ok">Loan fully paid 🎉</p>')+`<h2>Schedule</h2>${l.sched.map(s=>`<div class="row" style="padding:5px 0;border-top:1px solid var(--bd)"><span>#${s.n} · ${fmt(s.due)}</span><span>${money(s.amt)} <span class="tag ${s.st==='paid'?'ok':s.st==='pending'?'wa':''}">${s.st==='paid'?s.method:s.st}</span></span></div>`).join('')}</div>`}).join(''):'<p class="mu">No active loan yet. Apply from Home.</p>')}
+ return h+`<nav><div>${[['home','🏠 Home'],['loan','📄 My Loan']].map(([k,v])=>`<button class="${t===k?'on':''}" onclick="S.tab='${k}';R()">${v}</button>`).join('')}</div></nav>`}
+function applyLoan(){const a=+val('la');if(!a||a<=0)return toast('Enter loan amount');db.loans.push({id:'L'+Date.now(),phone:S.phone,amount:a,purpose:val('lp'),status:'requested',sched:[]});save();R();toast('Application sent to admin')}
+function payUpi(id,n){const l=db.loans.find(x=>x.id===id),s=l.sched.find(x=>x.n===n);
+ const url=`upi://pay?pa=${encodeURIComponent(db.upi)}&pn=${encodeURIComponent('Finance Co')}&am=${s.amt}&cu=INR&tn=${encodeURIComponent('EMI '+n)}`;
+ const a=document.createElement('a');a.href=url;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>ask('Did your UPI payment of '+money(s.amt)+' succeed?',()=>{s.st='paid';s.method='UPI';s.at=today();save();R();toast('UPI payment recorded')}),1500)}
+function payCash(id,n){const s=db.loans.find(x=>x.id===id).sched.find(x=>x.n===n);ask('Send cash payment request of '+money(s.amt)+' to admin? Pay the cash in person; admin will approve it.',()=>{s.st='pending';s.method='Cash';save();R();toast('Sent for admin approval')})}
+
+function R(){$('#app').innerHTML=S.role==='admin'?admin():S.role==='client'?client():auth()}
+R();
+</script></body></html>
